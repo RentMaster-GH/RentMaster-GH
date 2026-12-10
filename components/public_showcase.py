@@ -1,3 +1,4 @@
+from services.helpers import compress_uploaded_image
 """
 RentMaster-GH - Public Property Discovery & Paid Advert Marketplace Portal
 Allows prospective tenants to search, filter, and inquire about paid property listings.
@@ -210,8 +211,7 @@ def show_public_property_listing_dialog():
             else:
                 final_img = p_img_url.strip()
                 if p_photo_file is not None:
-                    raw = p_photo_file.getvalue()
-                    mime = getattr(p_photo_file, "type", None) or "image/jpeg"
+                    raw, mime = compress_uploaded_image(p_photo_file)
                     final_img = f"data:{mime};base64,{base64.b64encode(raw).decode('ascii')}"
 
                 ref_code = f"PROP-{uuid.uuid4().hex[:10].upper()}"

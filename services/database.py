@@ -431,7 +431,7 @@ def get_client():
 sb = get_client()
 
 
-@st.cache_data(ttl=10)
+@st.cache_data(ttl=120)
 def fetch_properties(user_id: str = None, user_email: str = None):
     if not sb or not user_id:
         return []
@@ -443,7 +443,7 @@ def fetch_properties(user_id: str = None, user_email: str = None):
         return []
 
 
-@st.cache_data(ttl=10)
+@st.cache_data(ttl=120)
 def fetch_landlords(user_id: str = None, user_email: str = None):
     if not sb or not user_id:
         return []
@@ -455,7 +455,7 @@ def fetch_landlords(user_id: str = None, user_email: str = None):
         return []
 
 
-@st.cache_data(ttl=10)
+@st.cache_data(ttl=120)
 def fetch_tenants(user_id: str = None, user_email: str = None):
     if not sb or not user_id:
         return []
@@ -467,7 +467,7 @@ def fetch_tenants(user_id: str = None, user_email: str = None):
         return []
 
 
-@st.cache_data(ttl=10)
+@st.cache_data(ttl=120)
 def fetch_payments(user_id: str = None, user_email: str = None):
     if not sb or not user_id:
         return []
@@ -479,7 +479,7 @@ def fetch_payments(user_id: str = None, user_email: str = None):
         return []
 
 
-@st.cache_data(ttl=10)
+@st.cache_data(ttl=120)
 def fetch_leases(user_id: str = None, user_email: str = None):
     if not sb or not user_id:
         return []
@@ -491,7 +491,7 @@ def fetch_leases(user_id: str = None, user_email: str = None):
         return []
 
 
-@st.cache_data(ttl=10)
+@st.cache_data(ttl=120)
 def fetch_maintenance(user_id: str = None, user_email: str = None):
     if not sb or not user_id:
         return []
@@ -503,7 +503,7 @@ def fetch_maintenance(user_id: str = None, user_email: str = None):
         return []
 
 
-@st.cache_data(ttl=15)
+@st.cache_data(ttl=120)
 def fetch_ads():
     if not sb:
         return []
@@ -515,7 +515,7 @@ def fetch_ads():
         return []
 
 
-@st.cache_data(ttl=10)
+@st.cache_data(ttl=120)
 def fetch_tenant_profile_by_email(email: str):
     if not sb or not email:
         return None

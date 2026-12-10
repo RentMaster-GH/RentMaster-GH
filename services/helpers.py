@@ -326,3 +326,21 @@ def get_user_role(user) -> str:
             pass
 
     return "landlord"
+
+
+def compress_uploaded_image(file_obj, max_width: int = 1200, quality: int = 80) -> tuple[bytes, str]:
+    raw = file_obj.getvalue()
+    try:
+        import io
+        from PIL import Image
+        img = Image.open(io.BytesIO(raw))
+        if img.mode in ("RGBA", "P"):
+            img = img.convert("RGB")
+        if img.width > max_width:
+            ratio = max_width / float(img.width)
+            img = img.resize((max_width, int(img.height * ratio)), Image.Resampling.LANCZOS)
+        buf = io.BytesIO()
+        img.save(buf, format="WEBP", quality=quality, method=6)
+        return buf.getvalue(), "image/webp"
+    except Exception:
+        return raw, getattr(file_obj, "type", None) or "image/jpeg"
