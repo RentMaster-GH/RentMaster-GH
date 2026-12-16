@@ -480,6 +480,99 @@ def auth_page():
                             except Exception as e:
                                 st.error(f"Login Error: {e}")
 
+                # --- FORGOT PASSWORD & RECOVERY FLOW ---
+                qp = st.query_params
+                rec_code = qp.get("code") if hasattr(qp, "get") else None
+                rec_token_hash = qp.get("token_hash") if hasattr(qp, "get") else None
+                rec_type = qp.get("type") if hasattr(qp, "get") else None
+                has_link_token = bool(rec_code or (rec_token_hash and rec_type == "recovery"))
+
+                if has_link_token and sb and not st.session_state.get("rm_recovery_verified"):
+                    try:
+                        if rec_code:
+                            ex_res = sb.auth.exchange_code_for_session({"auth_code": str(rec_code)})
+                        else:
+                            ex_res = sb.auth.verify_otp({"token_hash": str(rec_token_hash), "type": "recovery"})
+                        if getattr(ex_res, "user", None):
+                            st.session_state["rm_recovery_verified"] = True
+                            st.session_state["rm_recovery_user"] = ex_res.user
+                            st.session_state["rm_pw_recovery_open"] = True
+                    except Exception as link_err:
+                        st.warning(f"Recovery link expired or already used ({link_err}). Request a fresh reset link below.")
+
+                with st.expander("🔑 Forgot Password? Reset Password", expanded=bool(has_link_token or st.session_state.get("rm_pw_recovery_open"))):
+                    if st.session_state.get("rm_recovery_verified"):
+                        st.success("✅ Recovery verified! Enter your new password below.")
+                        new_reset_pw = st.text_input("New Password (min 6 characters)", type="password", key="rm_new_reset_pw")
+                        confirm_reset_pw = st.text_input("Confirm New Password", type="password", key="rm_confirm_reset_pw")
+                        if st.button("💾 Save New Password & Sign In", key="rm_save_new_pw_btn", use_container_width=True, type="primary"):
+                            if not new_reset_pw or len(new_reset_pw) < 6:
+                                st.error("Password must be at least 6 characters.")
+                            elif new_reset_pw != confirm_reset_pw:
+                                st.error("Passwords do not match.")
+                            else:
+                                try:
+                                    upd = sb.auth.update_user({"password": new_reset_pw})
+                                    u_obj = getattr(upd, "user", None) or st.session_state.get("rm_recovery_user")
+                                    st.session_state.pop("rm_recovery_verified", None)
+                                    st.session_state.pop("rm_recovery_user", None)
+                                    st.session_state.pop("rm_pw_recovery_open", None)
+                                    try:
+                                        st.query_params.clear()
+                                    except Exception:
+                                        pass
+                                    if u_obj:
+                                        st.session_state["user"] = u_obj
+                                    st.success("🎉 Password updated! Signing you in...")
+                                    clear_cache()
+                                    st.rerun()
+                                except Exception as upd_err:
+                                    st.error(f"Could not update password: {upd_err}")
+                    else:
+                        st.caption("Enter your registered email to receive a password reset link & 6-digit recovery code.")
+                        reset_email = st.text_input(
+                            "Registered Email Address",
+                            value=(st.session_state.get("login_email") or st.session_state.get("rm_reset_email_saved") or ""),
+                            key="rm_forgot_email",
+                            placeholder="user@example.com"
+                        )
+                        if st.button("📨 Send Reset Link & Code", key="rm_send_reset_btn", use_container_width=True):
+                            clean_r_email = (reset_email or "").strip()
+                            if not clean_r_email or "@" not in clean_r_email:
+                                st.error("Please enter a valid email address.")
+                            elif not sb:
+                                st.error("Database connection missing.")
+                            else:
+                                try:
+                                    sb.auth.reset_password_for_email(clean_r_email, {"redirect_to": redirect_url})
+                                    st.session_state["rm_reset_email_saved"] = clean_r_email
+                                    st.session_state["rm_pw_recovery_open"] = True
+                                    st.success(f"📩 Reset email sent to {clean_r_email}! Click the link in your email OR enter the 6-digit code below.")
+                                except Exception as r_err:
+                                    st.error(f"Could not send reset email: {r_err}")
+
+                        st.markdown("<div style='margin-top:8px;font-size:12px;color:#94a3b8;font-weight:600'>Already received a 6-digit code in your email?</div>", unsafe_allow_html=True)
+                        otp_code = st.text_input("6-Digit Recovery Code", key="rm_recovery_otp_code", placeholder="123456", max_chars=8)
+                        if st.button("🔓 Verify Code & Reset Password", key="rm_verify_otp_btn", use_container_width=True):
+                            clean_r_email = (reset_email or st.session_state.get("rm_reset_email_saved") or "").strip()
+                            clean_otp = (otp_code or "").strip()
+                            if not clean_r_email or not clean_otp:
+                                st.error("Enter both your email address and the 6-digit recovery code.")
+                            elif not sb:
+                                st.error("Database connection missing.")
+                            else:
+                                try:
+                                    v_res = sb.auth.verify_otp({"email": clean_r_email, "token": clean_otp, "type": "recovery"})
+                                    if getattr(v_res, "user", None):
+                                        st.session_state["rm_recovery_verified"] = True
+                                        st.session_state["rm_recovery_user"] = v_res.user
+                                        st.session_state["rm_pw_recovery_open"] = True
+                                        st.rerun()
+                                    else:
+                                        st.error("Invalid or expired recovery code.")
+                                except Exception as v_err:
+                                    st.error(f"Verification failed: {v_err}")
+
                 st.divider()
 
                 if sb:
