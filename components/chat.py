@@ -103,7 +103,7 @@ def render_chat_interface(tenant_id, current_user_id, current_user_role="landlor
         st.divider()
     else:
         with st.container(border=True):
-            col_v1, col_v2 = st.columns()
+            col_v1, col_v2 = st.columns(2)
             with col_v1:
                 st.markdown("📹 **Instant Direct HD Video Calling**")
                 st.caption("Call starts immediately on this screen without opening new tabs or joining lobbies.")
