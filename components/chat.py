@@ -64,7 +64,7 @@ def render_chat_interface(tenant_id, current_user_id, current_user_role="landlor
 
     video_room_id = f"RentMasterGH-Call-{str(tenant_id)[:12]}"
     instant_jitsi_url = (
-        f"https://jit.si{video_room_id}"
+        f"https://meet.jit.si/{video_room_id}"
         f"#config.prejoinPageEnabled=false"
         f"&config.startWithAudioMuted=false"
         f"&config.startWithVideoMuted=false"
