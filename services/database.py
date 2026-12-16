@@ -171,6 +171,32 @@ class CustomAuthClient:
             raise Exception(data.get("error") or data.get("message") or f"Reset failed ({resp.status_code})")
         return data
 
+    def refresh_session(self, refresh_token: str):
+        if not refresh_token:
+            return None
+        r2 = requests.post(
+            f"{BACKEND_URL}/auth/refresh",
+            json={"refreshToken": refresh_token},
+            timeout=15,
+        )
+        if not r2.ok:
+            if r2.status_code in (401, 403):
+                raise Exception("INVALID_REFRESH_TOKEN")
+            return None
+        d2 = _safe_json(r2)
+        access_token = d2.get("accessToken") or d2.get("access_token")
+        new_refresh = d2.get("refreshToken") or d2.get("refresh_token") or refresh_token
+        st.session_state["_rm_access_token"] = access_token
+        st.session_state["_rm_refresh_token"] = new_refresh
+        resp = requests.get(f"{BACKEND_URL}/me", headers=self._headers(access_token), timeout=15)
+        if resp.ok:
+            me_data = _safe_json(resp)
+            payload = me_data.get("payload") or me_data.get("user") or me_data
+            user_obj = self._build_user(payload)
+            sess_obj = _ns({"access_token": access_token, "refresh_token": new_refresh})
+            return _ns({"user": user_obj, "session": sess_obj})
+        return None
+
     def set_session(self, access_token: str, refresh_token: str):
         st.session_state["_rm_access_token"] = access_token
         st.session_state["_rm_refresh_token"] = refresh_token

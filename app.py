@@ -235,38 +235,72 @@ def resolve_user_active_role(user):
     return "landlord"
 
 
-# Persistent Cookie Auto-Login (with automatic refresh_token rotation for 30-day sessions)
+# Persistent Cookie + Browser Storage Auto-Login (survives refreshes & updates)
 if st.session_state.get("user") is None and sb:
     saved_session_cookie = safe_get_cookie("rentmaster_session")
+    if not saved_session_cookie and not st.session_state.get("_rm_cookie_boot_retried"):
+        st.session_state["_rm_cookie_boot_retried"] = True
+        components.html(
+            """
+            <script>
+            try {
+              const raw = window.parent.localStorage.getItem("rentmaster_persisted_session");
+              if (raw && !window.parent.document.cookie.includes("rentmaster_session=")) {
+                const maxAge = 30 * 24 * 60 * 60;
+                window.parent.document.cookie = "rentmaster_session=" + encodeURIComponent(raw) + "; path=/; max-age=" + maxAge + "; SameSite=Lax";
+                window.parent.location.reload();
+              }
+            } catch (e) {}
+            </script>
+            """,
+            height=0,
+            width=0,
+        )
     if saved_session_cookie:
         try:
-            session_data = json.loads(saved_session_cookie) if isinstance(saved_session_cookie, str) else saved_session_cookie
+            raw_cookie = urllib.parse.unquote(saved_session_cookie) if isinstance(saved_session_cookie, str) else saved_session_cookie
+            session_data = json.loads(raw_cookie) if isinstance(raw_cookie, str) else raw_cookie
             ref_token = session_data.get("refresh_token")
             acc_token = session_data.get("access_token")
             res = None
-            if ref_token:
+            invalid_auth = False
+            if acc_token:
+                try:
+                    res = sb.auth.set_session(acc_token, ref_token)
+                except Exception:
+                    res = None
+            if (not res or not getattr(res, "user", None)) and ref_token:
                 try:
                     res = sb.auth.refresh_session(ref_token)
-                except Exception:
-                    if acc_token:
-                        res = sb.auth.set_session(acc_token, ref_token)
+                except Exception as ref_err:
+                    if "INVALID_REFRESH_TOKEN" in str(ref_err):
+                        invalid_auth = True
             if res and getattr(res, "user", None):
                 st.session_state["user"] = res.user
                 new_sess = getattr(res, "session", None)
-                if new_sess and getattr(new_sess, "refresh_token", None):
-                    safe_set_cookie(
-                        "rentmaster_session",
-                        json.dumps({
-                            "refresh_token": new_sess.refresh_token,
-                            "access_token": new_sess.access_token,
-                            "user_email": res.user.email,
-                        }),
-                        expires_at=datetime.now() + timedelta(days=30),
-                    )
-            else:
+                final_ref = (getattr(new_sess, "refresh_token", None) if new_sess else None) or st.session_state.get("_rm_refresh_token") or ref_token
+                final_acc = (getattr(new_sess, "access_token", None) if new_sess else None) or st.session_state.get("_rm_access_token") or acc_token
+                persisted_json = json.dumps({
+                    "refresh_token": final_ref,
+                    "access_token": final_acc,
+                    "user_email": res.user.email,
+                })
+                safe_set_cookie("rentmaster_session", persisted_json, expires_at=datetime.now() + timedelta(days=30))
+                components.html(
+                    f"<script>try{{window.parent.localStorage.setItem('rentmaster_persisted_session',{json.dumps(persisted_json)});}}catch(e){{}}</script>",
+                    height=0,
+                    width=0,
+                )
+            elif invalid_auth:
                 safe_delete_cookie("rentmaster_session")
+                components.html("<script>try{window.parent.localStorage.removeItem('rentmaster_persisted_session');}catch(e){}</script>", height=0, width=0)
+                components.html(
+                    "<script>try{window.parent.localStorage.removeItem('rentmaster_persisted_session');}catch(e){}</script>",
+                    height=0,
+                    width=0,
+                )
         except Exception:
-            safe_delete_cookie("rentmaster_session")
+            pass
 
 # Global Paystack Payment Callback Verification Handler
 handle_paystack_callbacks()
@@ -475,6 +509,7 @@ def auth_page():
                                             "user_email": res.user.email
                                         })
                                         safe_set_cookie("rentmaster_session", cookie_data, expires_at=expires_at)
+                                        components.html(f"<script>try{{window.parent.localStorage.setItem('rentmaster_persisted_session',{json.dumps(cookie_data)});}}catch(e){{}}</script>", height=0, width=0)
                                     
                                     clear_cache()
                                     st.rerun()
@@ -759,6 +794,7 @@ with st.sidebar:
         st.write(f"👤 Logged in: **{getattr(active_user, 'email', 'User')}**")
         if st.button("Logout", key="logout_btn"):
             safe_delete_cookie("rentmaster_session")
+            components.html("<script>try{window.parent.localStorage.removeItem('rentmaster_persisted_session');}catch(e){}</script>", height=0, width=0)
             if sb: sb.auth.sign_out()
             st.session_state.clear()
             st.rerun()
