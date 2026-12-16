@@ -142,6 +142,35 @@ class CustomAuthClient:
         session_obj = _ns({"access_token": access_token, "refresh_token": refresh_token}) if access_token else None
         return _ns({"user": user_obj, "session": session_obj})
 
+
+    def forgot_password(self, email: str = "", phone: str = "") -> dict:
+        resp = requests.post(
+            f"{BACKEND_URL}/auth/forgot-password",
+            json={"app_id": APP_ID, "email": (email or "").strip().lower(), "phone": (phone or "").strip()},
+            timeout=15,
+        )
+        data = _safe_json(resp)
+        if not resp.ok:
+            raise Exception(data.get("error") or data.get("message") or f"Request failed ({resp.status_code})")
+        return data
+
+    def reset_password(self, code: str, new_password: str, email: str = "", phone: str = "") -> dict:
+        resp = requests.post(
+            f"{BACKEND_URL}/auth/reset-password",
+            json={
+                "app_id": APP_ID,
+                "email": (email or "").strip().lower(),
+                "phone": (phone or "").strip(),
+                "code": (code or "").strip(),
+                "newPassword": new_password,
+            },
+            timeout=15,
+        )
+        data = _safe_json(resp)
+        if not resp.ok:
+            raise Exception(data.get("error") or data.get("message") or f"Reset failed ({resp.status_code})")
+        return data
+
     def set_session(self, access_token: str, refresh_token: str):
         st.session_state["_rm_access_token"] = access_token
         st.session_state["_rm_refresh_token"] = refresh_token
