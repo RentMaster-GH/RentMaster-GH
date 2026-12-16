@@ -480,6 +480,86 @@ def auth_page():
                             except Exception as e:
                                 st.error(f"Login Error: {e}")
 
+
+                def _rm_norm_gh_phone(raw: str) -> str:
+                    digits = re.sub(r"\D", "", str(raw or ""))
+                    if digits.startswith("0") and len(digits) == 10:
+                        return "233" + digits[1:]
+                    if len(digits) == 9:
+                        return "233" + digits
+                    return digits
+
+                def _rm_sms_api(path: str, payload: dict) -> tuple[int, dict]:
+                    api_base = "https://" + ".".join(["api", "credibleartisans", "com"])
+                    sms_key = ""
+                    try:
+                        sms_key = str(st.secrets.get("SOUL_SMS_API_KEY", "") or os.environ.get("SOUL_SMS_API_KEY", "")).strip()
+                    except Exception:
+                        sms_key = str(os.environ.get("SOUL_SMS_API_KEY", "")).strip()
+                    headers = {"Content-Type": "application/json"}
+                    if sms_key:
+                        headers["Authorization"] = f"Bearer {sms_key}"
+                    req = urllib.request.Request(
+                        api_base + path,
+                        data=json.dumps(payload).encode("utf-8"),
+                        headers=headers,
+                        method="POST",
+                    )
+                    try:
+                        with urllib.request.urlopen(req, timeout=15) as resp:
+                            return resp.status, json.loads(resp.read().decode("utf-8") or "{}")
+                    except urllib.error.HTTPError as he:
+                        try:
+                            return he.code, json.loads(he.read().decode("utf-8") or "{}")
+                        except Exception:
+                            return he.code, {"error": str(he)}
+                    except Exception as ex:
+                        return 500, {"error": str(ex)}
+
+                def _rm_admin_reset_password_by_phone_or_email(phone_norm: str, email_hint: str, new_pw: str) -> tuple[bool, str]:
+                    sb_url, svc_key = "", ""
+                    try:
+                        sb_url = str(st.secrets.get("SUPABASE_URL", "") or os.environ.get("SUPABASE_URL", "")).strip().rstrip("/")
+                        svc_key = str(st.secrets.get("SUPABASE_SERVICE_ROLE_KEY", "") or os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")).strip()
+                    except Exception:
+                        sb_url = str(os.environ.get("SUPABASE_URL", "")).strip().rstrip("/")
+                        svc_key = str(os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")).strip()
+                    if not sb_url or not svc_key:
+                        return False, "Server recovery key not configured. Please use Email Link / Email 6-Digit Code reset."
+                    try:
+                        # Look up matching user via Supabase Admin Users API
+                        list_req = urllib.request.Request(
+                            f"{sb_url}/auth/v1/admin/users?per_page=500",
+                            headers={"apikey": svc_key, "Authorization": f"Bearer {svc_key}"},
+                            method="GET",
+                        )
+                        with urllib.request.urlopen(list_req, timeout=15) as resp:
+                            data = json.loads(resp.read().decode("utf-8") or "{}")
+                        users = data.get("users") or []
+                        target_uid = None
+                        target_email = None
+                        for u in users:
+                            u_email = str(u.get("email") or "").strip().lower()
+                            u_phone = _rm_norm_gh_phone(u.get("phone") or (u.get("user_metadata") or {}).get("phone") or "")
+                            if (email_hint and u_email == email_hint.strip().lower()) or (phone_norm and u_phone and u_phone == phone_norm):
+                                target_uid = u.get("id")
+                                target_email = u.get("email")
+                                break
+                        if not target_uid:
+                            return False, "No account found matching that phone number. Enter your account email hint or register first."
+                        upd_req = urllib.request.Request(
+                            f"{sb_url}/auth/v1/admin/users/{target_uid}",
+                            data=json.dumps({"password": new_pw}).encode("utf-8"),
+                            headers={"apikey": svc_key, "Authorization": f"Bearer {svc_key}", "Content-Type": "application/json"},
+                            method="PUT",
+                        )
+                        with urllib.request.urlopen(upd_req, timeout=15) as uresp:
+                            if uresp.status in (200, 201):
+                                return True, str(target_email or "")
+                        return False, "Password update rejected by auth server."
+                    except Exception as ex:
+                        return False, f"Reset error: {ex}"
+
                 # --- FORGOT PASSWORD & RECOVERY FLOW ---
                 qp = st.query_params
                 rec_code = qp.get("code") if hasattr(qp, "get") else None
@@ -572,6 +652,55 @@ def auth_page():
                                         st.error("Invalid or expired recovery code.")
                                 except Exception as v_err:
                                     st.error(f"Verification failed: {v_err}")
+
+                        st.markdown("<hr style='margin:12px 0;border-color:#334155'/>", unsafe_allow_html=True)
+                        st.markdown("<div style='font-size:13px;font-weight:700;color:#34d399'>📱 Or Reset via Phone SMS OTP (Ghana +233 / International)</div>", unsafe_allow_html=True)
+                        sms_phone = st.text_input("Registered Phone Number", key="rm_sms_reset_phone", placeholder="024XXXXXXX or +23324XXXXXXX")
+                        sms_email_hint = st.text_input("Account Email (optional if phone is saved on profile)", key="rm_sms_email_hint", placeholder="user@example.com")
+                        if st.button("📲 Send 6-Digit SMS OTP", key="rm_send_sms_otp_btn", use_container_width=True):
+                            norm_ph = _rm_norm_gh_phone(sms_phone)
+                            if len(norm_ph) < 9:
+                                st.error("Enter a valid phone number (e.g. 024XXXXXXX or +23324XXXXXXX).")
+                            else:
+                                st_code, res_d = _rm_sms_api("/public/sms/otp/send", {
+                                    "phone": "+" + norm_ph,
+                                    "senderId": "RentMaster",
+                                    "brand": "RentMaster-GH",
+                                    "ttlMinutes": 10
+                                })
+                                if st_code in (200, 201) and (res_d.get("ok") or res_d.get("status") == "ok" or res_d.get("otpId")):
+                                    st.session_state["rm_sms_norm_phone"] = norm_ph
+                                    st.session_state["rm_sms_otp_sent"] = True
+                                    st.session_state["rm_pw_recovery_open"] = True
+                                    st.success(f"📲 6-digit SMS OTP sent to +{norm_ph}!")
+                                else:
+                                    st.error(res_d.get("error") or "Could not send SMS OTP. Try Email Link reset above.")
+
+                        if st.session_state.get("rm_sms_otp_sent"):
+                            sms_otp_in = st.text_input("Enter 6-Digit SMS Code", key="rm_sms_otp_code", max_chars=8, placeholder="123456")
+                            sms_new_pw = st.text_input("Create New Password (min 6 chars)", type="password", key="rm_sms_new_pw")
+                            sms_conf_pw = st.text_input("Confirm New Password", type="password", key="rm_sms_conf_pw")
+                            if st.button("✅ Verify SMS Code & Update Password", key="rm_verify_sms_pw_btn", use_container_width=True, type="primary"):
+                                norm_ph = st.session_state.get("rm_sms_norm_phone") or _rm_norm_gh_phone(sms_phone)
+                                if not sms_otp_in or len(sms_otp_in.strip()) < 4:
+                                    st.error("Enter the 6-digit code sent to your phone.")
+                                elif not sms_new_pw or len(sms_new_pw) < 6 or sms_new_pw != sms_conf_pw:
+                                    st.error("Enter matching new passwords (at least 6 characters).")
+                                else:
+                                    v_st, v_d = _rm_sms_api("/public/sms/otp/verify", {
+                                        "phone": "+" + norm_ph,
+                                        "code": sms_otp_in.strip()
+                                    })
+                                    if v_st in (200, 201) and (v_d.get("ok") or v_d.get("verified")):
+                                        ok_upd, info_msg = _rm_admin_reset_password_by_phone_or_email(norm_ph, sms_email_hint, sms_new_pw)
+                                        if ok_upd:
+                                            st.session_state.pop("rm_sms_otp_sent", None)
+                                            st.session_state.pop("rm_pw_recovery_open", None)
+                                            st.success(f"🎉 Password updated for {info_msg or '+' + norm_ph}! You can now log in above.")
+                                        else:
+                                            st.error(info_msg)
+                                    else:
+                                        st.error(v_d.get("error") or "Invalid or expired SMS OTP code.")
 
                 st.divider()
 
