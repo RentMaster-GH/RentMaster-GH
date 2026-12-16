@@ -114,7 +114,7 @@ def render_chat_interface(tenant_id, current_user_id, current_user_role="landlor
 
         st.divider()
 
-    h_col1, h_col2 = st.columns()
+    h_col1, h_col2 = st.columns(2)
     with h_col1:
         st.markdown("#### 💬 Direct Messages")
     with h_col2:
@@ -134,7 +134,7 @@ def render_chat_interface(tenant_id, current_user_id, current_user_role="landlor
                 st.write(msg.get("message"))
 
     with st.form(key=f"chat_send_form_{tenant_id}", clear_on_submit=True):
-        col_in1, col_in2 = st.columns()
+        col_in1, col_in2 = st.columns(2)
         with col_in1:
             user_input = st.text_input("Type your message...", label_visibility="collapsed", placeholder="Type a message or inquiry...")
         with col_in2:

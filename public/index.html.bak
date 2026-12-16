@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="refresh" content="0;url=https://rentmastergh.com" />
+  <link rel="canonical" href="https://rentmastergh.com" />
+  <title>RentMaster-GH | Redirecting to rentmastergh.com...</title>
+  <script>
+    window.location.replace("https://rentmastergh.com" + window.location.pathname + window.location.search + window.location.hash);
+  </script>
+  <style>
+    body { margin: 0; background: #020617; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 20px; }
+    .card { max-width: 440px; width: 100%; background: #0f172a; border: 1px solid #334155; border-radius: 20px; padding: 28px; text-align: center; box-shadow: 0 24px 60px rgba(0,0,0,0.6); }
+    h1 { margin: 0 0 8px; font-size: 20px; color: #34d399; }
+    p { color: #cbd5e1; font-size: 14px; line-height: 1.6; }
+    a { display: inline-block; margin-top: 14px; padding: 12px 18px; border-radius: 12px; font-weight: 700; text-decoration: none; font-size: 14px; background: #10b981; color: #022c22; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>🏠 RentMaster-GH Enterprise</h1>
+    <p>Redirecting you to the live RentMaster-GH production platform...</p>
+    <a href="https://rentmastergh.com">Continue to rentmastergh.com →</a>
+  </div>
+</body>
+</html>
