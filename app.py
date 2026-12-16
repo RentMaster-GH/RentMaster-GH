@@ -716,9 +716,7 @@ with st.sidebar:
     st.markdown(f"### Portal View")
     st.info(f"Active Mode: **{display_role}**")
     
-    default_index = nav_keys.index(st.session_state["current_page"])
-    selection = st.radio("Go to", nav_keys, index=default_index)
-    st.session_state["current_page"] = selection
+    selection = st.radio("Go to", nav_keys, key="current_page")
 
     # 3-WAY VIEW MODE SWITCHER
     st.markdown("---")
